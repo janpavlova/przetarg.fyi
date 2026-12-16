@@ -7,7 +7,9 @@ are kept in data/geocode_cache.json, so a rerun sends no repeated queries.
 Requires only Python 3.9+.
 
 Services, in order of preference:
-- GUGiK UUG: addresses (official address register)
+- GUGiK UUG: addresses (official address register). When a street exists
+  twice in the city, the match nearest the notice's other places is used;
+  without other places the point is marked `ambiguous` and gets no pin.
 - GUGiK ULDK: land parcels, and the check that a point lies in the right city
 - Nominatim (OpenStreetMap): named sites without an address
 - Overpass (OpenStreetMap): street junctions
@@ -18,6 +20,7 @@ data/site_addresses.csv, together with the `source` of that information.
 """
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -97,8 +100,10 @@ def name_tokens(name):
 
 
 def uug(city, street, number):
-    """Returns (lat, lon, matched name, note) or None. Checks the street name,
-    because UUG may return a different street (Trzech Krzyży -> Krasińskich)."""
+    """Returns a list of (lat, lon, matched name, note), empty if nothing matches.
+    Checks the street name, because UUG may return a different street
+    (Trzech Krzyży -> Krasińskich). More than one match means the city has the
+    street twice: Warsaw has a Brzozowa in the Old Town and another in Wesoła."""
     numbers = [number]
     if "/" in number:                  # "3/5" may exist only as "3"
         numbers.append(number.split("/")[0])
@@ -112,12 +117,16 @@ def uug(city, street, number):
                 "address": f"{city}, {query_street} {n}",
                 "srid": 4326,
             })
-            for r in (json.loads(text).get("results") or {}).values():
-                if (r["city"] == city and name_tokens(street) <= name_tokens(r["street"])
-                        and r["number"].lower() == n.lower()):
-                    note = "" if n == number else f"number {number} not in register, used {n}"
-                    return float(r["y"]), float(r["x"]), f"{r['street']} {r['number']}", note
-    return None
+            note = "" if n == number else f"number {number} not in register, used {n}"
+            matches = [
+                (float(r["y"]), float(r["x"]), f"{r['street']} {r['number']}, {r['code']}", note)
+                for r in (json.loads(text).get("results") or {}).values()
+                if r["city"] == city and name_tokens(street) <= name_tokens(r["street"])
+                and r["number"].lower() == n.lower()
+            ]
+            if matches:
+                return matches
+    return []
 
 
 def official_streets(street):
@@ -241,7 +250,14 @@ def load_site_addresses():
 
 
 def geocode(point, site_addresses):
-    """Returns (service, result) where result is (lat, lon, matched, note) or None."""
+    """Returns (service, candidates), each candidate being (lat, lon, matched, note)."""
+    service, result = geocode_one(point, site_addresses)
+    if isinstance(result, list):
+        return service, result
+    return service, [result] if result else []
+
+
+def geocode_one(point, site_addresses):
     kind = point["kind"]
     if kind == "address":
         return "uug", uug(point["city"], point["street"], point["number"])
@@ -255,14 +271,24 @@ def geocode(point, site_addresses):
             return "nominatim", nominatim(point["name"], point["city"])
         if manual["address"]:
             m = re.match(r"(.+) (\d\S*)$", manual["address"])
-            service, result = "uug", uug(point["city"], m[1], m[2])
+            service, results = "uug", uug(point["city"], m[1], m[2])
         else:
-            service, result = "nominatim", nominatim(manual["search"], point["city"])
-        if result:
-            lat, lon, matched, note = result
-            result = lat, lon, matched, "; ".join(filter(None, [f"source: {manual['source']}", note]))
-        return service, result
+            result = nominatim(manual["search"], point["city"])
+            service, results = "nominatim", [result] if result else []
+        source = f"source: {manual['source']}"
+        return service, [
+            (lat, lon, matched, "; ".join(filter(None, [source, note])))
+            for lat, lon, matched, note in results
+        ]
     return "", None
+
+
+def choose_nearest(candidates, anchors):
+    """Picks the candidate nearest to the mean of the anchor points."""
+    lat0 = sum(a[0] for a in anchors) / len(anchors)
+    lon0 = sum(a[1] for a in anchors) / len(anchors)
+    scale = math.cos(math.radians(lat0))   # a degree of longitude is shorter
+    return min(candidates, key=lambda c: (c[0] - lat0) ** 2 + ((c[1] - lon0) * scale) ** 2)
 
 
 # --- Main -------------------------------------------------------------------
@@ -275,8 +301,13 @@ def main():
 
     rows = []
     for notice in notices:
-        for i, point in enumerate(parse_points(notice["works_location"], notice["precision"]), 1):
-            service, result = geocode(point, site_addresses)
+        points = parse_points(notice["works_location"], notice["precision"])
+        geocoded = [geocode(point, site_addresses) for point in points]
+        # places with a single match show where the notice is, which settles
+        # the points that match a street the city has twice
+        anchors = [c[0] for _, c in geocoded if len(c) == 1]
+
+        for i, (point, (service, candidates)) in enumerate(zip(points, geocoded), 1):
             row = {
                 "notice_number": notice["notice_number"],
                 "point": i,
@@ -290,6 +321,20 @@ def main():
                 "matched": "",
                 "note": point["note"],
             }
+            result = None
+            if len(candidates) == 1:
+                result = candidates[0]
+            elif len(candidates) > 1 and anchors:
+                lat, lon, matched, note = choose_nearest(candidates, anchors)
+                note = "; ".join(filter(None, [
+                    note, f"{len(candidates)} matches in register, chose the one "
+                          f"nearest the notice's other places",
+                ]))
+                result = lat, lon, matched, note
+            elif len(candidates) > 1:
+                row.update(status="ambiguous", note="; ".join(filter(None, [
+                    point["note"], "matches: " + " | ".join(c[2] for c in candidates),
+                ])))
             if result:
                 lat, lon, matched, note = result
                 commune = commune_at(lat, lon)
@@ -312,7 +357,7 @@ def main():
 
     found = sum(r["status"] == "found" for r in rows)
     print(f"\n{found} of {len(rows)} points found, saved to {OUTPUT_FILE}")
-    for status in ("not_found", "outside_city"):
+    for status in ("not_found", "ambiguous", "outside_city"):
         for r in rows:
             if r["status"] == status:
                 print(f"{status.upper()}  {r['notice_number']} [{r['kind']}] {r['location']}")

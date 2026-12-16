@@ -41,6 +41,8 @@ One notice can have many addresses: the 45 `address` notices contain 89 points, 
 | `data/geocode_cache.json` | Raw responses of every geocoding request, keyed by URL | A rerun sends no repeated queries |
 | `data/site_addresses.csv` | Manual address or search name for sites the geocoder cannot find, with the source | 4 sites |
 | `data/warsaw_streets.txt` | Official Warsaw street names from UUG, used when UUG cannot match a spelling | |
+| `build_map.py` | Writes `site/data.js` (no descriptions) from the notices and geocoded points | Set `DATA_FETCHED` after each fetch |
+| `site/` | The map page: Leaflet 1.9.4 from unpkg (with SRI), OpenStreetMap tiles | Serve it, e.g. `python -m http.server 8765 -d site`; OSM tiles may be refused for `file://` pages |
 
 Both scripts need only Python 3.9+, no libraries. Python 3.14.10-1 is available on the machine.
 
@@ -106,6 +108,7 @@ Findings from the geocoding run (December 16, 2026):
 - UUG returns PUWG 1992 (EPSG:2180) unless `srid=4326` is passed. It fails on typographic quotes („”).
 - UUG can return a different street without any error ("Plac Trzech Krzyży 3/5" came back as Plac Krasińskich 3/5), so `geocode.py` checks the returned street name.
 - UUG does not match "Bolivara" to the register's "Simóna Bolívara". `geocode.py` retries with names from the official street list.
+- Warsaw has duplicate street names, mostly from Wesoła (part of Warsaw since 2002), sometimes even with the same TERYT street code. "Brzozowa 20" matched both the Old Town (00-286) and Wesoła (05-077) and was first placed in Wesoła. `geocode.py` now picks the match nearest the notice's other places, and marks the point `ambiguous` (no pin) when there are none. Checking pins by eye did not catch this: the wrong point was still in Warsaw.
 - Some combined numbers ("3/5", "2/4", "40/40A") are not in the register. The first number is used, and this is noted in the output.
 - ULDK accepts the precinct name plus the parcel number ("3-02-08 4/1"), so the district code is not needed. Both parcel IDs below are confirmed.
 - ULDK `GetCommuneByXY` checks that each point lies in the expected city.
