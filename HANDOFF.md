@@ -152,7 +152,7 @@ Settled:
 - Portfolio first, possibly a civic project later.
 - Start with Warsaw.
 - Technology - Python, HTML and CSS. Ask the user if there are better options.
-- Domain - Considering `przetarg.fyi` at Spaceship (about USD 5 a year). Not bought yet.
+- Domain - `przetarg.fyi` bought at Spaceship on December 16, 2026 (about USD 5 a year, same price at renewal, WHOIS privacy included). Spaceship stays the registrar. DNS is not set up yet and the domain points nowhere: do not connect it until the site is ready to be public.
 - Hosting - Wants to use AWS. Nothing has been set up yet. Do not yet create paid resources without the user's consent, keep the prototype local. Once viability is proven, AWS deployments are in order. 
 - Notice language - Once prototype viability is proven, add an option to create an English translation via DeepL api, only on end-user's request, saved and cached once done.
 - Repository and licence - A public GitHub repo with MIT.
@@ -163,3 +163,8 @@ Settled:
 - Detecting the city from the notice text.
 - Submitting the app to dane.gov.pl (Poland's open data portal).
 - Talking to 10–15 subcontractors, if the project is meant to make money.
+- Connecting the domain to AWS, once the site is ready to be public:
+  - Create a Route 53 hosted zone for `przetarg.fyi` (about USD 0.50 a month) and set its four nameservers at Spaceship. No transfer is needed.
+  - Use Route 53 rather than Spaceship's DNS: the bare domain can point at CloudFront only through an alias record, which Route 53 supports natively.
+  - Request the certificate for CloudFront in ACM in `us-east-1`, whatever region the rest runs in.
+  - Before going public: automate fetching, replace OpenStreetMap's own tile servers (not meant for a public site's traffic), and have the user check the hand labels.
