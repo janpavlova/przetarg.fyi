@@ -101,3 +101,64 @@
 2026/BZP 00565646;1;Łazienkowska 6a;Warszawa;address;uug;found;52.221849;21.042151;ulica Łazienkowska 6A, 00-449;
 2026/BZP 00566401;1;Muszkieterów 43;Warszawa;address;uug;found;52.182110;20.940368;ulica Muszkieterów 43, 02-273;
 2026/BZP 00566544;1;Plac Politechniki 1;Warszawa;address;uug;found;52.220422;21.010745;Plac Politechniki 1, 00-661;
+2026/BZP 00567499;1;Nowogrodzka 38;Warszawa;address;uug;found;52.228606;21.010909;ulica Nowogrodzka 38, 00-691;
+2026/BZP 00567499;2;Nowy Świat 48;Warszawa;address;uug;found;52.234822;21.018889;ulica Nowy Świat 48, 00-363;
+2026/BZP 00567499;3;Nowolipki 11;Warszawa;address;uug;found;52.246123;20.995993;ulica Nowolipki 11, 00-151;
+2026/BZP 00568730;1;Politechnika Warszawska, Gmach Technologii Chemicznej;Warszawa;site;nominatim;found;52.222424;21.005612;Gmach Technologii Chemicznej, 222A, Aleja Niepodległości, Koszyki, Śródmieście Południowe, Śródmieście, Warszawa, województwo mazowieckie, 00-663, Polska;source: OpenStreetMap (cable runs from this building to Gmach Nowy Lotniczy)
+2026/BZP 00570220;1;Sosnowskiego 2;Warszawa;address;uug;found;52.154276;21.028787;ulica Oskara Sosnowskiego 2, 02-784;
+2026/BZP 00570220;2;Pięciolinii 8;Warszawa;address;uug;found;52.157255;21.024878;ulica Pięciolinii 8, 02-784;
+2026/BZP 00571343;1;Dobra 56/66;Warszawa;address;uug;found;52.242605;21.024044;ulica Dobra 56/66, 00-312;
+2026/BZP 00574031;1;Kolska 12;Warszawa;address;uug;found;52.250849;20.975749;ulica Kolska 12, 01-045;
+2026/BZP 00574414;1;Hirszfelda 11;Warszawa;address;uug;found;52.144699;21.040848;ulica Ludwika Hirszfelda 11, 02-776;
+2026/BZP 00575668;1;Łukasiewicz – Przemysłowy Instytut Automatyki i Pomiarów PIAP, building 8A;Warszawa;site;nominatim;found;52.194230;20.921180;Przemysłowy Instytut Automatyki i Pomiarów, Milewska, Salomea, Włochy, Warszawa, województwo mazowieckie, 02-494, Polska;source: OpenStreetMap
+2026/BZP 00578856;1;Dzielna 7;Warszawa;address;uug;found;52.246132;20.991863;ulica Dzielna 7, 00-154;
+2026/BZP 00578856;2;gen. W. Andersa 6;Warszawa;address;uug;found;52.249982;20.999192;ulica gen. Władysława Andersa 6, 00-201;
+2026/BZP 00578856;3;Krucza 51;Warszawa;address;uug;found;52.231384;21.015797;ulica Krucza 51, 00-022;
+2026/BZP 00581361;1;Rodziny Hiszpańskich 6;Warszawa;address;uug;found;52.180327;21.006560;ulica Rodziny Hiszpańskich 6, 02-685;
+2026/BZP 00583283;1;gen. W. Andersa 27a;Warszawa;address;uug;found;52.251885;20.996948;ulica gen. Władysława Andersa 27A, 00-159;
+2026/BZP 00583283;2;L. Zamenhofa 10;Warszawa;address;uug;found;52.250012;20.994750;ulica Ludwika Zamenhofa 10, 00-187;
+2026/BZP 00583283;3;Oboźna 11;Warszawa;address;uug;found;52.238521;21.019001;ulica Oboźna 11, 00-332;
+2026/BZP 00583673;1;Bolesława Podczaszyńskiego 12;Warszawa;address;uug;found;52.279135;20.956510;ulica Bolesława Podczaszyńskiego 12, 01-867;
+2026/BZP 00584151;1;11 Listopada 34;Warszawa;address;uug;found;52.261003;21.037534;ulica 11 Listopada 34, 03-436;
+2026/BZP 00584151;2;Białostocka 8;Warszawa;address;uug;found;52.254014;21.038070;ulica Białostocka 8, 03-741;
+2026/BZP 00584151;3;Darwina 18;Warszawa;address;uug;found;52.265142;21.029904;ulica Karola Darwina 18, 03-488;
+2026/BZP 00584151;4;Jagiellońska 16;Warszawa;address;uug;found;52.250598;21.036685;ulica Jagiellońska 16, 03-719;
+2026/BZP 00584151;5;Jagiellońska 50;Warszawa;address;uug;found;52.258135;21.027575;ulica Jagiellońska 50, 03-463;
+2026/BZP 00584151;6;Starzyńskiego 12;Warszawa;address;uug;found;52.267169;21.032878;ulica Stefana Starzyńskiego 12, 03-458;2 matches in register, chose the one nearest the notice's other places
+2026/BZP 00584151;7;Strzelecka 42;Warszawa;address;uug;found;52.262542;21.043414;ulica Strzelecka 42, 03-433;
+2026/BZP 00584151;8;Szwedzka 15;Warszawa;address;uug;found;52.262551;21.044336;ulica Szwedzka 15, 03-419;
+2026/BZP 00584151;9;Wileńska 59;Warszawa;address;uug;found;52.260112;21.044723;ulica Wileńska 59, 03-416;
+2026/BZP 00584291;1;Komisji Edukacji Narodowej 103;Warszawa;address;uug;found;52.159549;21.028684;Aleja Komisji Edukacji Narodowej 103, 02-722;
+2026/BZP 00584410;1;Komisji Edukacji Narodowej 103;Warszawa;address;uug;found;52.159549;21.028684;Aleja Komisji Edukacji Narodowej 103, 02-722;
+2026/BZP 00584522;1;Sosnowskiego 2;Warszawa;address;uug;found;52.154276;21.028787;ulica Oskara Sosnowskiego 2, 02-784;
+2026/BZP 00584522;2;Pięciolinii 8;Warszawa;address;uug;found;52.157255;21.024878;ulica Pięciolinii 8, 02-784;
+2026/BZP 00584719;1;Dunikowskiego 3;Warszawa;address;uug;found;52.153333;21.029239;ulica Xawerego Dunikowskiego 3, 02-784;playground by nos. 2–4
+2026/BZP 00584781;1;Dembowskiego 5;Warszawa;address;uug;found;52.152904;21.031467;ulica Edwarda Dembowskiego 5, 02-784;
+2026/BZP 00584781;2;Dembowskiego 14;Warszawa;address;uug;found;52.152137;21.029714;ulica Edwarda Dembowskiego 14, 02-784;
+2026/BZP 00584781;3;Herbsta 4;Warszawa;address;uug;found;52.154733;21.031828;ulica Stanisława Herbsta 4, 02-784;
+2026/BZP 00584781;4;Sosnowskiego 2;Warszawa;address;uug;found;52.154276;21.028787;ulica Oskara Sosnowskiego 2, 02-784;
+2026/BZP 00584827;1;Pięciolinii 6;Warszawa;address;uug;found;52.157392;21.025831;ulica Pięciolinii 6, 02-784;
+2026/BZP 00584827;2;Puszczyka 4;Warszawa;address;uug;found;52.158074;21.023237;ulica Puszczyka 4, 02-785;
+2026/BZP 00584827;3;Puszczyka 18A;Warszawa;address;uug;found;52.161378;21.023101;ulica Puszczyka 18A, 02-785;
+2026/BZP 00584859;1;Herbsta 1;Warszawa;address;uug;found;52.155227;21.033745;ulica Stanisława Herbsta 1, 02-784;
+2026/BZP 00584859;2;Pięciolinii 6;Warszawa;address;uug;found;52.157392;21.025831;ulica Pięciolinii 6, 02-784;
+2026/BZP 00584859;3;Pięciolinii 8;Warszawa;address;uug;found;52.157255;21.024878;ulica Pięciolinii 8, 02-784;
+2026/BZP 00584975;1;Pięciolinii 6;Warszawa;address;uug;found;52.157392;21.025831;ulica Pięciolinii 6, 02-784;
+2026/BZP 00585029;1;Dembowskiego 10;Warszawa;address;uug;found;52.152872;21.030701;ulica Edwarda Dembowskiego 10, 02-784;
+2026/BZP 00585066;1;Herbsta 1;Warszawa;address;uug;found;52.155227;21.033745;ulica Stanisława Herbsta 1, 02-784;
+2026/BZP 00585141;1;Surowieckiego 12;Warszawa;address;uug;found;52.158061;21.020808;ulica Wawrzyńca Surowieckiego 12, 02-785;
+2026/BZP 00585251;1;Dembowskiego 6;Warszawa;address;uug;found;52.153230;21.031408;ulica Edwarda Dembowskiego 6, 02-784;
+2026/BZP 00585510;1;Mokotowska 13;Warszawa;address;uug;found;52.219006;21.017177;ulica Mokotowska 13, 00-640;
+2026/BZP 00588239;1;Mazowiecki Szpital Bródnowski, building C;Warszawa;site;nominatim;found;52.291894;21.042462;Mazowiecki Szpital Bródnowski, Ludwika Kondratowicza, Kondratowicza, Bródno, Targówek, Warszawa, województwo mazowieckie, 03-285, Polska;
+2026/BZP 00589911;1;junction Płochocińska / Szamocin;Warszawa;junction;overpass;found;52.349240;21.029064;Płochocińska / Szamocin;mean of 1 shared OSM nodes
+2026/BZP 00589911;2;junction Wałuszewska / Żyrardowska;Warszawa;junction;overpass;found;52.345248;20.997632;Wałuszewska / Żyrardowska;mean of 1 shared OSM nodes
+2026/BZP 00589911;3;junction Wałuszewska / Pocztowa;Warszawa;junction;overpass;found;52.345921;20.998825;Wałuszewska / Pocztowa;mean of 1 shared OSM nodes
+2026/BZP 00591180;1;Centrum Nauk Biologiczno-Chemicznych UW;Warszawa;site;nominatim;found;52.213398;20.986920;Centrum Nauk Biologiczno-Chemicznych UW, 101, Żwirki i Wigury, Stara Ochota, Ochota, Warszawa, województwo mazowieckie, 02-089, Polska;
+2026/BZP 00591838;1;Akademicka 5;Warszawa;address;uug;found;52.217934;20.984094;ulica Akademicka 5, 02-038;
+2026/BZP 00591838;2;Kopińska 12/16;Warszawa;address;uug;found;52.217582;20.978162;ulica Kopińska 12/16, 02-321;
+2026/BZP 00593570;1;Przybyszewskiego 45;Warszawa;address;uug;found;52.276302;20.941111;ulica Stanisława Przybyszewskiego 45, 01-849;
+2026/BZP 00593603;1;Szpital Bielański;Warszawa;site;nominatim;found;52.286533;20.950305;Szpital Bielański, 80, Cegłowska, Stare Bielany, Bielany, Warszawa, województwo mazowieckie, 01-809, Polska;
+2026/BZP 00593797;1;Instytut „Pomnik – Centrum Zdrowia Dziecka”;Warszawa;site;nominatim;found;52.205956;21.192367;Centrum Zdrowia Dziecka, Turniejowa, Międzylesie, Wawer, Warszawa, województwo mazowieckie, 04-752, Polska;source: OpenStreetMap
+2026/BZP 00595904;1;Bazar Różyckiego;Warszawa;site;nominatim;found;52.252305;21.040079;Bazar Różyckiego, Targowa, Skaryszew, Stara Praga, Praga-Północ, Warszawa, województwo mazowieckie, 03-730, Polska;
+2026/BZP 00596433;1;Rozbrat 26;Warszawa;address;uug;found;52.225374;21.035107;ulica Rozbrat 26, 00-429;
+2026/BZP 00599083;1;Radiowa 20;Warszawa;address;uug;found;52.257543;20.901935;ulica Radiowa 20, 01-485;

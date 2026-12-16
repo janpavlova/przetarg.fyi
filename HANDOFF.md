@@ -1,6 +1,6 @@
 # przetarg.fyi: project handoff to Claude Code
 
-As of December 15, 2026.
+As of December 16, 2026.
 
 The project is in a prototyping stage - testing waters in terms of viability.
 
@@ -14,14 +14,29 @@ A map of public tenders for construction works in Warsaw, built on data from the
 
 The user wants this first as a **portfolio** project and may later submit it as a civic project. The longer-term vision is all of Poland, plus property tenders and auctions. That is not in scope for the first version.
 
-## Next task
+## Status (December 16, 2026)
+
+The local prototype is done: all four steps below are complete and the user checked 10 random pins. Data was refreshed on December 16 (152 notices published November 2 – December 15), and the map shows 45 open notices with pins plus 6 open notices without a precise location. The next task has not been chosen yet.
+
+Workflow for new data:
+
+```
+python fetch_bzp.py                      # set DATE_FROM / DATE_TO first; writes data/warsaw_notices.csv
+python merge_notices.py data/warsaw_notices.csv data/warsaw_notices_labelled.csv
+# label the new rows (works_location, precision, place_type) by hand
+python geocode.py data/warsaw_notices_labelled.csv
+python build_map.py data/warsaw_notices_labelled.csv   # set DATA_FETCHED first
+python -m http.server 8765 -d site
+```
+
+## Completed task: local prototype
 
 Build a local prototype of the map:
 
 1. Geocode the 57 notices with precision `address` or `site` in `data/warsaw_notices_labelled.csv`. Save the results to a file so the service is not queried twice.
 2. Build a page with a map - leverage OpenStreetMap, more on that below. Each pin shows the title, contracting authority, bid deadline and a link to the notice.
 3. Show notices with precision `street`, `district` and `unknown` in a list next to the map, with their precision stated. Do not give them pins.
-4. Mark or filter out notices whose deadline has passed. **As of December 15, only 13 of the 57 were still open**, so newer data must be fetched before the map is shown to anyone.
+4. Mark or filter out notices whose deadline has passed. As of December 15, only 13 of the 57 were still open, so newer data had to be fetched. Done on December 16.
 
 Done when:
 - each of the 57 notices has coordinates or an explicit "not found" entry,
@@ -34,7 +49,8 @@ One notice can have many addresses: the 45 `address` notices contain 89 points, 
 
 | File | What it does | Status |
 |---|---|---|
-| `fetch_bzp.py` | Fetches notices from the API into a CSV | The user ran the earlier Polish-language version and got 100 notices. This version sends the same request and gave the same output on sample data, but has not been run live |
+| `fetch_bzp.py` | Fetches notices from the API into `data/warsaw_notices.csv` | Run live on December 16: 152 notices |
+| `merge_notices.py` | Merges a fetch into the labelled file: keeps labels, updates API fields, adds new notices unlabelled, prints changes | |
 | `extract_addresses.py` | Extracts addresses from text and compares them with the manual labels | Works: finds every address in 40 of 45 notices |
 | `data/warsaw_notices_labelled.csv` | 100 notices from November 2–30, 2026, with locations labelled | Separator `;`, UTF-8 with BOM. Not in git: descriptions can contain officials' contact details |
 | `geocode.py` | Geocodes the `address` and `site` notices into `data/geocoded_points.csv` | Done December 16: 102 of 102 points found (57 notices), all inside the expected city |
@@ -50,7 +66,7 @@ Both scripts need only Python 3.9+, no libraries. Python 3.14.10-1 is available 
 python extract_addresses.py data/warsaw_notices_labelled.csv
 ```
 
-`fetch_bzp.py`: before running it, change `DATE_FROM` and `DATE_TO`, and ask the user for an email address to put in `USER_AGENT`. The script takes the **oldest** notices in the range, stops at `MAX_NOTICES` and overwrites `warsaw_notices.csv`.
+`fetch_bzp.py`: before running it, change `DATE_FROM` and `DATE_TO`. `USER_AGENT` names the GitHub repo. The script takes the **oldest** notices in the range, stops at `MAX_NOTICES` (now 500) and overwrites `data/warsaw_notices.csv`. Fetch the whole period that can still have open notices, not only the newest days, so `merge_notices.py` also sees changed deadlines.
 
 ### CSV columns
 
@@ -74,6 +90,7 @@ Claude assigned these values from the titles and descriptions, but need checking
 
 - 19 of the 100 notices are for works outside Warsaw. The remaining 81 split into: `address` 45, `site` 12, `street` 6, `district` 10, `unknown` 8.
 - 57 of the 81 (70%) can be placed on a map down to a building or site. The viability threshold set before the test was about 70%, so the result is borderline. It covers only one month.
+- Second batch (December 16, 52 new notices): 12 outside Warsaw; of the 40 in Warsaw, 35 (88%) can be placed: `address` 28, `site` 7, `street` 1, `district` 4. 15 of the 40 come from one housing cooperative (SMB „Jary”, Ursynów), but without them the share is the same (22 of 25). All 152 notices together: 92 of 121 in Warsaw (76%).
 - Only 11 of the 81 notices concern public space. A "what the city is doing near you" map for residents would have little content, so **contractors and subcontractors** look like a better audience. This is a recommendation, not the user's decision.
 - Tender maps already exist (Atlas Przetargów, TenderIQ, Przeszukiwacz.pl, Och! Przetargi), but are not master aggregates and often have cons (TenderIQ for example has an unreadable map and (subjectively) looks loosely vibecoded with little effort).
 
@@ -84,6 +101,7 @@ Claude assigned these values from the titles and descriptions, but need checking
 - **One notice, two cities.** Instytut Łączności: Szachowa 1 in Warsaw and Jaśkowa Dolina 15 in Gdańsk. Could be handled specifically, if it's a joint project.
 - **Street names are inflected** ("Hożej 74" for Hoża 74). `works_location` already uses the base form, but `extract_addresses.py` returns the form found in the text. Requires a specific approach, which also includes inflections.
 - **The regexes miss** land parcels, junctions and addresses without "ul." (5 notices). They also give false matches such as "art. 310". They were written against this same data, so results on new data may be worse. Test them on a fresh sample. User note: Polish language does not use "art." as a street abbreviation - regex needs improving.
+- **Some procedures have no bid deadline.** The 15 SMB „Jary” notices (innovation partnership, art. 297) have an empty `submittingOffersDate` and no field 4.2.2. Their deadline is the one for requests to participate (field 8.9), which `fetch_bzp.py` now uses when `submittingOffersDate` is empty.
 - **The bid deadline can change.** In one notice the `submittingOffersDate` field said January 13, 2027, while the text said December 16, 2026. The deadline was probably extended and the field is newer. This is yet unconfirmed, needs a way to handle (overwrite updated tenders?).
 - API dates are in UTC.
 
@@ -111,6 +129,7 @@ Findings from the geocoding run (December 16, 2026):
 - Warsaw has duplicate street names, mostly from Wesoła (part of Warsaw since 2002), sometimes even with the same TERYT street code. "Brzozowa 20" matched both the Old Town (00-286) and Wesoła (05-077) and was first placed in Wesoła. `geocode.py` now picks the match nearest the notice's other places, and marks the point `ambiguous` (no pin) when there are none. Checking pins by eye did not catch this: the wrong point was still in Warsaw.
 - Some combined numbers ("3/5", "2/4", "40/40A") are not in the register. The first number is used, and this is noted in the output.
 - ULDK accepts the precinct name plus the parcel number ("3-02-08 4/1"), so the district code is not needed. Both parcel IDs below are confirmed.
+- Overpass sometimes answers 502 for minutes at a time. `geocode.py` records such points as `error` without caching them, so a rerun retries them.
 - ULDK `GetCommuneByXY` checks that each point lies in the expected city.
 - The junction is taken from OpenStreetMap via Overpass (the nodes the two streets share).
 - Approximate pins: "WAT, building 69" points at the campus, not the building; "ZSP nr 7 (main building and branch)" has one pin for two places; "Park Górczewska" points at the middle of the park.

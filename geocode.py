@@ -257,6 +257,16 @@ def geocode(point, site_addresses):
     return service, [result] if result else []
 
 
+def geocode_safely(point, site_addresses):
+    """Like geocode, but a failed request gives service "error" instead of
+    stopping the run. Failures are not cached, so the next run retries them."""
+    try:
+        return geocode(point, site_addresses)
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"ERROR {point['label']}: {e}")
+        return "error", []
+
+
 def geocode_one(point, site_addresses):
     kind = point["kind"]
     if kind == "address":
@@ -302,7 +312,7 @@ def main():
     rows = []
     for notice in notices:
         points = parse_points(notice["works_location"], notice["precision"])
-        geocoded = [geocode(point, site_addresses) for point in points]
+        geocoded = [geocode_safely(point, site_addresses) for point in points]
         # places with a single match show where the notice is, which settles
         # the points that match a street the city has twice
         anchors = [c[0] for _, c in geocoded if len(c) == 1]
@@ -315,7 +325,7 @@ def main():
                 "city": point["city"],
                 "kind": point["kind"],
                 "service": service,
-                "status": "not_found",
+                "status": "error" if service == "error" else "not_found",
                 "lat": "",
                 "lon": "",
                 "matched": "",
@@ -357,7 +367,7 @@ def main():
 
     found = sum(r["status"] == "found" for r in rows)
     print(f"\n{found} of {len(rows)} points found, saved to {OUTPUT_FILE}")
-    for status in ("not_found", "ambiguous", "outside_city"):
+    for status in ("error", "not_found", "ambiguous", "outside_city"):
         for r in rows:
             if r["status"] == status:
                 print(f"{status.upper()}  {r['notice_number']} [{r['kind']}] {r['location']}")

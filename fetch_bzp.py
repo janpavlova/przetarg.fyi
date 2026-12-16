@@ -15,10 +15,10 @@ import urllib.request
 
 # --- Settings -------------------------------------------------------------
 DATE_FROM = "2026-11-01"
-DATE_TO = "2026-12-14"
+DATE_TO = "2026-12-16"
 CITY = "Warszawa"        # where the AUTHORITY is based, not the works (API needs the Polish name)
-MAX_NOTICES = 100        # how many notices to fetch, oldest first
-OUTPUT_FILE = "warsaw_notices.csv"
+MAX_NOTICES = 500        # how many notices to fetch, oldest first
+OUTPUT_FILE = "data/warsaw_notices.csv"
 USER_AGENT = "przetarg-fyi/0.1 (+https://github.com/janpavlova/przetarg.fyi)"
 # --------------------------------------------------------------------------
 
@@ -53,6 +53,15 @@ def extract_description(notice_html):
     return re.sub(r"\s+", " ", html.unescape(text)).strip()
 
 
+def extract_request_deadline(notice_html):
+    """Extracts field 8.9, the deadline for requests to participate. Procedures
+    such as an innovation partnership (art. 297) have this instead of a bid
+    deadline, and the API's submittingOffersDate is then empty."""
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", notice_html or "")))
+    m = re.search(r"8\.9\.\) Termin składania wniosków[^:]*: (\d{4}-\d{2}-\d{2})", text)
+    return m[1] if m else ""
+
+
 def main():
     rows, seen, after_id = [], set(), None
     while len(rows) < MAX_NOTICES:
@@ -67,7 +76,8 @@ def main():
                 "published": n["publicationDate"][:10],
                 "title": n["orderObject"],
                 "authority": n["organizationName"],
-                "bid_deadline": (n.get("submittingOffersDate") or "")[:10],
+                "bid_deadline": (n.get("submittingOffersDate") or "")[:10]
+                                or extract_request_deadline(n.get("htmlBody")),
                 "cpv": n["cpvCode"],
                 "description": extract_description(n.get("htmlBody")),
                 "link": "https://ezamowienia.gov.pl/mo-client-board/bzp/"

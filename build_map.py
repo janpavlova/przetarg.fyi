@@ -17,7 +17,7 @@ from datetime import date
 
 POINTS_FILE = "data/geocoded_points.csv"
 OUTPUT_FILE = "site/data.js"
-DATA_FETCHED = "2026-12-15"   # when fetch_bzp.py was run; update after each fetch
+DATA_FETCHED = "2026-12-16"   # when fetch_bzp.py was run; update after each fetch
 
 
 def is_approximate(point):
