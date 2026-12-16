@@ -26,6 +26,7 @@ python merge_notices.py data/warsaw_notices.csv data/warsaw_notices_labelled.csv
 # label the new rows (works_location, precision, place_type) by hand
 python geocode.py data/warsaw_notices_labelled.csv
 python build_map.py data/warsaw_notices_labelled.csv   # set DATA_FETCHED first
+python review_list.py data/warsaw_notices_labelled.csv  # updates the list of notices without a location
 python -m http.server 8765 -d site
 ```
 
@@ -58,6 +59,9 @@ One notice can have many addresses: the 45 `address` notices contain 89 points, 
 | `data/site_addresses.csv` | Manual address or search name for sites the geocoder cannot find, with the source | 4 sites |
 | `data/warsaw_streets.txt` | Official Warsaw street names from UUG, used when UUG cannot match a spelling | |
 | `build_map.py` | Writes `site/data.js` (no descriptions) from the notices and geocoded points | Set `DATA_FETCHED` after each fetch |
+| `data/notices.jsonl` | Full archive written by `fetch_bzp.py`: every API field, every field of the notice text parsed into `{no, label, value}`, the full plain text and the original HTML | Not in git (contact details). About 80 KB per notice. Input for future AI labelling |
+| `review_list.py` | Writes `review/missing_location.csv`: notices with precision `unknown`, with a `user_note` column that survives rewrites | |
+| `review/missing_location.csv` | The user's list of notices without a usable location, to check against the attachments by hand | 8 notices, all from the first batch. Their full text was searched: no location outside the attachments |
 | `site/` | The map page: Leaflet 1.9.4 from unpkg (with SRI), OpenStreetMap tiles | Serve it, e.g. `python -m http.server 8765 -d site`; OSM tiles may be refused for `file://` pages |
 
 Both scripts need only Python 3.9+, no libraries. Python 3.14.10-1 is available on the machine.
@@ -70,7 +74,9 @@ python extract_addresses.py data/warsaw_notices_labelled.csv
 
 ### CSV columns
 
-From the API: `notice_number`, `published`, `title`, `authority` (contracting authority), `bid_deadline`, `cpv` (procurement category codes), `description`, `link`.
+From the API: `notice_number`, `published`, `title`, `authority` (contracting authority), `bid_deadline` (current deadline, see the pitfalls), `cpv` (procurement category codes), `description` (field 4.2.2, all parts), `link`.
+
+Parsed from the notice text (since December 16): `notice_version`, `original_deadline` (field 8.1, or 8.9 for procedures without a bid deadline, local time as written), `procedure` (2.16), `reference_number` (4.1.2), `in_parts` (4.1.4), `cpv_additional` (4.2.7), `duration` (4.2.10), `below_eu_threshold`, `authority_street` and `authority_city` (1.5.1, 1.5.2; for the details view, since pins show the works), `other_info` (section IX). Everything else is in `data/notices.jsonl`.
 
 Labelled afterwards:
 
@@ -102,8 +108,9 @@ Claude assigned these values from the titles and descriptions, but need checking
 - **Street names are inflected** ("Hożej 74" for Hoża 74). `works_location` already uses the base form, but `extract_addresses.py` returns the form found in the text. Requires a specific approach, which also includes inflections.
 - **The regexes miss** land parcels, junctions and addresses without "ul." (5 notices). They also give false matches such as "art. 310". They were written against this same data, so results on new data may be worse. Test them on a fresh sample. User note: Polish language does not use "art." as a street abbreviation - regex needs improving.
 - **Some procedures have no bid deadline.** The 15 SMB „Jary” notices (innovation partnership, art. 297) have an empty `submittingOffersDate` and no field 4.2.2. Their deadline is the one for requests to participate (field 8.9), which `fetch_bzp.py` now uses when `submittingOffersDate` is empty.
-- **The bid deadline can change.** In one notice the `submittingOffersDate` field said January 13, 2027, while the text said December 16, 2026. The deadline was probably extended and the field is newer. This is yet unconfirmed, needs a way to handle (overwrite updated tenders?).
-- API dates are in UTC.
+- **The bid deadline can change, and the API field is the current one.** Confirmed December 16: in 36 of 152 notices `submittingOffersDate` is later than field 8.1 of the text, every time later, while all notices are still version 01. Extensions come as separate change notices (`NoticeType=NoticeUpdateNotice`, which returns nothing with `OrderType=Works`; query without it). Example: change notice 2026/BZP 00542389 moves 00517535 from 2026-11-18 10:00 to 2026-11-19 10:00, matching the API field. `bid_deadline` uses the API field; `original_deadline` keeps 8.1. Fetching the whole period again and running `merge_notices.py` picks up later extensions.
+- API dates are in UTC, and `bid_deadline` keeps only the date. A deadline shortly after midnight Polish time would show the previous day. None of the current notices has one.
+- **Field 3.15 (GDPR information) and section I contain addresses that are not the works site** (the authority's seat, the data protection officer). Any extraction, by rules or AI, must ignore them.
 
 ## BZP API
 
@@ -163,6 +170,12 @@ Settled:
 - Detecting the city from the notice text.
 - Submitting the app to dane.gov.pl (Poland's open data portal).
 - Talking to 10–15 subcontractors, if the project is meant to make money.
+- **AI labelling, to replace the hand labelling** (agreed direction, not started):
+  - An LLM reads the notice from `data/notices.jsonl` and returns JSON: city, places (address, parcel, junction, site, street, district, with street names in base form), precision, place type.
+  - Deterministic checks verify it: every returned street or site must occur in the notice text, and geocoding must pass the existing street name, city and duplicate street checks.
+  - Notices that pass go on the map; the rest go to a review queue.
+  - Measure agreement with the 152 hand labels field by field before running it unattended. The user checks a sample of the hand labels first.
+  - **Model choice: use a cheaper, faster model for the bulk extraction**, and possibly a stronger one only for notices that fail the checks. The user will look into the options and their prices before this is built.
 - Connecting the domain to AWS, once the site is ready to be public:
   - Create a Route 53 hosted zone for `przetarg.fyi` (about USD 0.50 a month) and set its four nameservers at Spaceship. No transfer is needed.
   - Use Route 53 rather than Spaceship's DNS: the bare domain can point at CloudFront only through an alias record, which Route 53 supports natively.

@@ -1,5 +1,6 @@
 # Notice data: descriptions can contain officials' contact details, which are not published
 data/warsaw_notices*.csv
 warsaw_notices*.csv
+data/notices.jsonl
 
 __pycache__/

@@ -20,26 +20,34 @@ def read(path):
 
 def main():
     fetched_path, labelled_path = sys.argv[1:3]
+    fetched = read(fetched_path)
     labelled = {r["notice_number"]: r for r in read(labelled_path)}
-    fields = list(next(iter(labelled.values())).keys())
+    # the fetch decides the columns, so new API columns reach the labelled file
+    fields = list(fetched[0].keys())
+    old_fields = set(next(iter(labelled.values())).keys())
+    for f in fields:
+        if f not in old_fields:
+            print(f"NEW COLUMN  {f}")
 
     added = changed = 0
-    for row in read(fetched_path):
+    for row in fetched:
         old = labelled.get(row["notice_number"])
         if old is None:
-            labelled[row["notice_number"]] = {f: row.get(f, "") for f in fields}
+            labelled[row["notice_number"]] = dict(row)
             added += 1
             print(f"NEW      {row['notice_number']}  {row['title'][:70]}")
             continue
         for f in fields:
-            if f not in LABELS and old[f] != row[f]:
+            if f in LABELS:
+                continue
+            if f in old_fields and old[f] != row[f]:
                 print(f"CHANGED  {row['notice_number']}  {f}: {old[f][:40]!r} -> {row[f][:40]!r}")
-                old[f] = row[f]
                 changed += 1
+            old[f] = row[f]
 
     rows = sorted(labelled.values(), key=lambda r: (r["published"], r["notice_number"]))
     with open(labelled_path, "w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=fields, delimiter=";")
+        writer = csv.DictWriter(f, fieldnames=fields, delimiter=";", extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
     print(f"\n{added} new notices, {changed} changed fields, {len(rows)} in {labelled_path}")
