@@ -11,11 +11,14 @@
     public_space: { label: "Public space", color: "#0f8a5f" },
   };
   const CLOSED_COLOR = "#8f96a3";
+  const CLOSED_LINE_COLOR = "#4b515c";
   const PRECISION_LABELS = {
     street: "Street only",
     district: "District only",
     unknown: "No location given",
   };
+  const SHAPE_TAGS = { street: "Whole street", district: "Whole district" };
+  const OTHERS_HEADINGS = { street: "Also on this street", district: "Also in this district" };
   const WARSAW_BOUNDS = L.latLngBounds([52.09, 20.85], [52.37, 21.28]);
   const SOON_DAYS = 3;   // deadlines this close are highlighted
 
@@ -80,12 +83,17 @@
     return node;
   }
 
-  function typeTag(notice) {
-    const type = PLACE_TYPES[notice.placeType];
-    if (!type) return null;
-    const dot = el("span", { class: "dot" });
-    dot.style.background = type.color;
-    return el("span", { class: "type" }, [dot, type.label]);
+  function typeTags(notice) {
+    return notice.placeTypes.filter((key) => PLACE_TYPES[key]).map((key) => {
+      const dot = el("span", { class: "dot" });
+      dot.style.background = PLACE_TYPES[key].color;
+      return el("span", { class: "type" }, [dot, PLACE_TYPES[key].label]);
+    });
+  }
+
+  /* A notice with two place types is coloured by the first. */
+  function typeColor(notice) {
+    return PLACE_TYPES[notice.placeTypes[0]].color;
   }
 
   // --- Map -------------------------------------------------------------------
@@ -95,18 +103,21 @@
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
+  // district areas under street lines, both under the pins
+  map.createPane("areas").style.zIndex = 350;
+  map.createPane("lines").style.zIndex = 390;
 
   const markerLayer = L.layerGroup().addTo(map);
+  const shapeLayers = {};   // one layer per street or district, shared by its notices
 
   function popupContent(notice, index) {
-    const point = notice.points[index];
-    const place = el("div", { class: "popup-place" }, [
-      point.label,
-      point.approximate ? el("span", { class: "popup-approx", text: "Approximate" }) : null,
-    ]);
+    const place = notice.places[index];
     return el("div", { class: "popup" }, [
-      notice.points.length > 1 ? placeNav(notice, index) : null,
-      place,
+      notice.places.length > 1 ? placeNav(notice, index) : null,
+      el("div", { class: "popup-place" }, [
+        place.label,
+        place.tag ? el("span", { class: "popup-approx", text: place.tag }) : null,
+      ]),
       el("h3", { text: notice.title }),
       el("p", { class: "authority", text: notice.authority }),
       el("p", {}, [el("span", { class: deadlineClass(notice), text: deadlineText(notice) })]),
@@ -114,12 +125,14 @@
         class: "link", href: notice.link, target: "_blank", rel: "noopener",
         text: "Open notice " + notice.number + " in BZP ↗",
       })]),
+      earlierVersions(notice),
+      othersHere(notice, place),
     ]);
   }
 
   /* "‹ place 3 of 32 ›": arrows step through the notice's places, wrapping around */
   function placeNav(notice, index) {
-    const count = notice.points.length;
+    const count = notice.places.length;
     const arrow = (text, label, step) => {
       const button = el("button", { type: "button", class: "nav-arrow", "aria-label": label, text: text });
       button.addEventListener("click", () => goToPlace(notice, index + step));
@@ -132,11 +145,57 @@
     ]);
   }
 
+  /* Older notices for the same tender, e.g. before a re-tender. */
+  function earlierVersions(notice) {
+    if (!notice.earlier.length) return null;
+    return el("div", { class: "popup-section" }, [
+      el("p", { class: "popup-section-title", text: "Published earlier as" }),
+      el("ul", {}, notice.earlier.map((e) => el("li", {}, [el("a", {
+        href: e.link, target: "_blank", rel: "noopener",
+        text: e.number + " · " + formatDate(e.published) + " ↗",
+      })]))),
+    ]);
+  }
+
+  /* The other visible notices on a shared street or district. */
+  function othersHere(notice, place) {
+    if (!place.layer.uses) return null;
+    const others = place.layer.uses.filter((u) => u.notice !== notice && visible(u.notice));
+    if (!others.length) return null;
+    return el("div", { class: "popup-section" }, [
+      el("p", { class: "popup-section-title", text: OTHERS_HEADINGS[place.kind] + " (" + others.length + ")" }),
+      el("ul", {}, others.map((u) => {
+        const button = el("button", { type: "button", class: "popup-other", text: u.notice.title });
+        button.addEventListener("click", (event) => {
+          // the rebuilt popup detaches this button, and Leaflet would take the click for a map click
+          event.stopPropagation();
+          showPlace(u.notice, u.index);
+        });
+        return el("li", {}, [button]);
+      })),
+    ]);
+  }
+
+  /* Opens the popup of a place without moving the map. */
+  function showPlace(notice, index) {
+    const layer = notice.places[index].layer;
+    if (layer.uses) layer.active = { notice, index };
+    if (layer.isPopupOpen()) {
+      // rebuild in place: closing and reopening loses the popup to Leaflet's fade-out timer
+      layer.getPopup().update();
+      setCurrent(notice, index);
+    } else {
+      layer.openPopup();
+    }
+  }
+
   function goToPlace(notice, index) {
-    const count = notice.markers.length;
-    const marker = notice.markers[((index % count) + count) % count];
-    map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16));
-    marker.openPopup();
+    const count = notice.places.length;
+    index = ((index % count) + count) % count;
+    const layer = notice.places[index].layer;
+    if (layer.getLatLng) map.setView(layer.getLatLng(), Math.max(map.getZoom(), 16));
+    else map.fitBounds(layer.getBounds(), { maxZoom: 16, padding: [40, 40], animate: false });
+    showPlace(notice, index);
   }
 
   /* Remembers the open place and marks its notice in the list. */
@@ -144,42 +203,94 @@
     const previous = state.current && state.current.notice;
     if (previous && previous !== notice && previous.card) {
       previous.card.classList.remove("is-active");
-      if (previous.placesEl) previous.placesEl.textContent = previous.points.length + " places";
+      if (previous.placesEl) previous.placesEl.textContent = previous.places.length + " places";
     }
     state.current = { notice, index };
     if (notice.card) notice.card.classList.add("is-active");
     if (notice.placesEl) {
       notice.placesEl.textContent =
-        "place " + (index + 1) + " of " + notice.points.length + " · click for next";
+        "place " + (index + 1) + " of " + notice.places.length + " · click for next";
     }
   }
 
-  function createMarkers(notice) {
+  function createMarker(notice, point, index) {
     const open = isOpen(notice);
-    const color = open ? PLACE_TYPES[notice.placeType].color : CLOSED_COLOR;
-    notice.markers = notice.points.map((point, i) =>
-      L.circleMarker([point.lat, point.lon], {
-        radius: open ? 7 : 5,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: color,
-        fillOpacity: open ? 0.95 : 0.7,
-      })
-        .bindPopup(() => popupContent(notice, i), { maxWidth: 320 })
-        .bindTooltip(point.label, { direction: "top", offset: [0, -6] })
-        .on("popupopen", () => setCurrent(notice, i))
-    );
+    return L.circleMarker([point.lat, point.lon], {
+      radius: open ? 7 : 5,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: open ? typeColor(notice) : CLOSED_COLOR,
+      fillOpacity: open ? 0.95 : 0.7,
+    })
+      .bindPopup(() => popupContent(notice, index), { maxWidth: 320 })
+      .bindTooltip(point.label, { direction: "top", offset: [0, -6] })
+      .on("popupopen", () => setCurrent(notice, index));
+  }
+
+  /* The layer of a street or district, created by its first notice. */
+  function shapeLayer(shape, notice, index) {
+    let layer = shapeLayers[shape.key];
+    if (!layer) {
+      const geometry = DATA.shapes[shape.key];
+      layer = geometry.area
+        ? L.polygon(geometry.latlngs, { pane: "areas", className: "area" })
+        : L.polyline(geometry.latlngs, { pane: "lines" });
+      layer.uses = [];   // { notice, index } of every notice here
+      layer
+        .bindPopup(() => {
+          const use = activeUse(layer);
+          return popupContent(use.notice, use.index);
+        }, { maxWidth: 320 })
+        .bindTooltip(shape.label, { sticky: true })
+        .on("popupopen", () => setCurrent(layer.active.notice, layer.active.index));
+      shapeLayers[shape.key] = layer;
+    }
+    layer.uses.push({ notice, index });
+    return layer;
+  }
+
+  /* The notice a shared layer shows: the one opened last, while it is visible. */
+  function activeUse(layer) {
+    if (!layer.active || !visible(layer.active.notice)) {
+      layer.active = layer.uses.find((u) => visible(u.notice));
+    }
+    return layer.active;
+  }
+
+  /* A notice's places: its pins, then its streets and districts. */
+  function createPlaces(notice) {
+    notice.places = notice.points.map((point, i) => ({
+      label: point.label,
+      tag: !point.inWarsaw ? "Outside Warsaw" : point.approximate ? "Approximate" : null,
+      layer: createMarker(notice, point, i),
+    }));
+    notice.shapes.forEach((shape) => {
+      const index = notice.places.length;
+      notice.places.push({
+        label: shape.label,
+        kind: shape.kind,
+        tag: SHAPE_TAGS[shape.kind],
+        layer: shapeLayer(shape, notice, index),
+      });
+    });
+  }
+
+  function placeBounds(places) {
+    const bounds = L.latLngBounds([]);
+    places.forEach((p) => bounds.extend(p.layer.getLatLng ? p.layer.getLatLng() : p.layer.getBounds()));
+    return bounds;
   }
 
   function focusNotice(notice) {
     history.replaceState(null, "", "#" + noticeId(notice));
-    const inWarsaw = notice.markers.filter((m) => WARSAW_BOUNDS.contains(m.getLatLng()));
-    const markers = inWarsaw.length ? inWarsaw : notice.markers;
+    const inWarsaw = notice.places.filter((p) => WARSAW_BOUNDS.intersects(placeBounds([p])));
+    const places = inWarsaw.length ? inWarsaw : notice.places;
     if (window.matchMedia("(max-width: 760px)").matches) {
       document.getElementById("map").scrollIntoView({ behavior: "smooth" });
     }
-    map.fitBounds(L.featureGroup(markers).getBounds(), { maxZoom: 16, padding: [40, 40] });
-    markers[0].openPopup();
+    // no animation: a popup opened while the map moves cannot pan into view
+    map.fitBounds(placeBounds(places), { maxZoom: 16, padding: [40, 40], animate: false });
+    showPlace(notice, notice.places.indexOf(places[0]));
   }
 
   /* "2026/BZP 00544307" -> "00544307", used in links to a single notice */
@@ -187,15 +298,19 @@
     return notice.number.split(" ").pop();
   }
 
+  /* Links to an earlier version lead to the newest one. */
   function focusFromHash() {
     const id = location.hash.slice(1);
-    const notice = DATA.notices.find((n) => n.points.length && noticeId(n) === id);
+    const notice = DATA.notices.find((n) => n.places.length &&
+      [n, ...n.earlier].some((version) => noticeId(version) === id));
     if (!notice) return;
     if (!visible(notice)) {            // a shared link may point to a closed notice
       state.showClosed = true;
       document.getElementById("show-closed").checked = true;
-      state.types.add(notice.placeType);
-      document.querySelector('#type-filters input[value="' + notice.placeType + '"]').checked = true;
+      notice.placeTypes.forEach((key) => {
+        state.types.add(key);
+        document.querySelector('#type-filters input[value="' + key + '"]').checked = true;
+      });
       render();
     }
     focusNotice(notice);
@@ -206,8 +321,12 @@
   function noticeCard(notice, clickable) {
     const meta = el("div", { class: "notice-meta" }, [
       el("span", { class: deadlineClass(notice), text: deadlineText(notice) }),
-      clickable && notice.points.length > 1 ? (notice.placesEl = el("span", { text: notice.points.length + " places" })) : null,
-      typeTag(notice),
+      clickable && notice.places.length > 1 ? (notice.placesEl = el("span", { text: notice.places.length + " places" })) : null,
+      clickable && SHAPE_TAGS[notice.precision] ? el("span", { text: SHAPE_TAGS[notice.precision] }) : null,
+      ...typeTags(notice),
+      notice.earlier.length ? el("span", {
+        text: "+" + notice.earlier.length + " earlier version" + (notice.earlier.length > 1 ? "s" : ""),
+      }) : null,
     ]);
     const children = [
       el("div", { class: "notice-title", text: notice.title }),
@@ -235,7 +354,7 @@
       // the first click shows the notice; further clicks step through its places
       card.addEventListener("click", () => {
         const current = state.current;
-        if (current && current.notice === notice && notice.markers.length > 1) {
+        if (current && current.notice === notice && notice.places.length > 1) {
           goToPlace(notice, current.index + 1);
         } else {
           focusNotice(notice);
@@ -255,17 +374,37 @@
   }
 
   function visible(notice) {
-    return (state.showClosed || isOpen(notice)) && state.types.has(notice.placeType);
+    return (state.showClosed || isOpen(notice)) && notice.placeTypes.some((key) => state.types.has(key));
+  }
+
+  /* Colours a street or district by the first open notice on it. */
+  function styleShape(layer, uses) {
+    const open = uses.find((u) => isOpen(u.notice));
+    const color = open ? typeColor(open.notice) : CLOSED_COLOR;
+    layer.setStyle(layer instanceof L.Polygon
+      ? { color, weight: 3, opacity: open ? 0.9 : 0.6, dashArray: "8 5",
+          fillColor: color, fillOpacity: open ? 0.08 : 0.04 }
+      // a grey line on the grey map needs to be darker and dashed to stand out
+      : open ? { color, weight: 6, opacity: 0.85, dashArray: null }
+        : { color: CLOSED_LINE_COLOR, weight: 5, opacity: 0.9, dashArray: "2 8" });
   }
 
   function render() {
-    const mapped = DATA.notices.filter((n) => n.points.length);
-    const unmapped = DATA.notices.filter((n) => !n.points.length);
+    const mapped = DATA.notices.filter((n) => n.places.length);
+    const unmapped = DATA.notices.filter((n) => !n.places.length);
 
     markerLayer.clearLayers();
+    Object.values(shapeLayers).forEach((layer) => {
+      const uses = layer.uses.filter((u) => visible(u.notice));
+      if (!uses.length) return;
+      styleShape(layer, uses);
+      markerLayer.addLayer(layer);
+    });
     // closed markers first, so open ones are drawn on top
     const shown = mapped.filter(visible).sort((a, b) => isOpen(a) - isOpen(b));
-    shown.forEach((n) => n.markers.forEach((m) => markerLayer.addLayer(m)));
+    shown.forEach((n) => n.places.forEach((p) => {
+      if (!p.layer.uses) markerLayer.addLayer(p.layer);
+    }));
 
     fillList("mapped", mapped.filter(visible).sort(byDeadline), true);
     fillList("unmapped", unmapped.filter(visible).sort(byDeadline), false);
@@ -301,8 +440,11 @@
       dot.style.background = type.color;
       container.append(el("label", { class: "chip" }, [input, dot, type.label]));
     }
-    document.getElementById("show-closed").addEventListener("change", (event) => {
-      state.showClosed = event.target.checked;
+    const showClosed = document.getElementById("show-closed");
+    // browsers restore a ticked box after a reload, so start from its state
+    state.showClosed = showClosed.checked;
+    showClosed.addEventListener("change", () => {
+      state.showClosed = showClosed.checked;
       render();
     });
   }
@@ -317,13 +459,16 @@
       }),
       ", construction works notices published " + formatDate(DATA.publishedFrom) +
         " – " + formatDate(DATA.publishedTo) + ", fetched " + formatDate(DATA.fetched) +
-        ". " + DATA.outsideWarsaw + " notices for works outside Warsaw are not shown."
+        ". " + DATA.outsideWarsaw + " notices for works outside Warsaw are not shown. " +
+        "A tender published more than once is shown once, as its newest notice (" +
+        DATA.republished + " earlier notices)."
     );
   }
 
-  DATA.notices.filter((n) => n.points.length).forEach(createMarkers);
+  DATA.notices.forEach(createPlaces);
   buildFilters();
   sourceNote();
   render();
   focusFromHash();
+  window.addEventListener("hashchange", focusFromHash);
 })();

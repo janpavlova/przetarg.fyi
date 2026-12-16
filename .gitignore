@@ -4,3 +4,6 @@ warsaw_notices*.csv
 data/notices.jsonl
 
 __pycache__/
+
+# Grammar summary that inflection.py's rules were written from: kept local
+inflections/

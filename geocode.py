@@ -1,9 +1,13 @@
-"""Geocodes the works locations of notices with precision `address` or `site`.
+"""Geocodes the works locations of notices.
 
 Usage:  python geocode.py data/warsaw_notices_labelled.csv
 
-Writes one row per point to data/geocoded_points.csv. Raw service responses
-are kept in data/geocode_cache.json, so a rerun sends no repeated queries.
+Notices with precision `address` or `site` get points: one row per point in
+data/geocoded_points.csv. Notices with precision `street` get the street's
+line and those with `district` the district's area, in
+data/geocoded_shapes.json. Raw service responses are kept in
+data/geocode_cache.json, so a rerun sends no repeated queries; the one
+exception is the street register with geometries (3 MB), fetched once per run.
 Requires only Python 3.9+.
 
 Services, in order of preference:
@@ -13,6 +17,8 @@ Services, in order of preference:
 - GUGiK ULDK: land parcels, and the check that a point lies in the right city
 - Nominatim (OpenStreetMap): named sites without an address
 - Overpass (OpenStreetMap): street junctions
+- GUGiK UUG street register: street lines (the register's street axis)
+- Nominatim (OpenStreetMap): district boundaries
 
 A site that Nominatim cannot find by its label can be given an `address`
 (looked up in UUG) or another `search` name (looked up in Nominatim) in
@@ -30,21 +36,27 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from inflection import base_forms
+
 USER_AGENT = "przetarg-fyi/0.1 (+https://github.com/janpavlova/przetarg.fyi)"
 CACHE_FILE = "data/geocode_cache.json"
 SITE_ADDRESSES_FILE = "data/site_addresses.csv"
 STREETS_FILE = "data/warsaw_streets.txt"
 WARSAW_SIMC = "0918123"                       # Warsaw's identifier in TERYT
 OUTPUT_FILE = "data/geocoded_points.csv"
+SHAPES_FILE = "data/geocoded_shapes.json"
 
 WARSAW_BBOX = (52.09, 20.85, 52.37, 21.28)   # south, west, north, east
 DELAYS = {"uug": 0.5, "uldk": 0.5, "nominatim": 1.1, "overpass": 2.0}  # seconds
 
 # Street type words in UUG names that the labels leave out
 STREET_TYPES = {"ulica", "aleja", "al", "ul", "plac", "pl", "rondo", "skwer", "osiedle"}
+# Abbreviations the notices use for street names, expanded before matching
+STREET_ABBREVIATIONS = {"KEN": "Komisji Edukacji Narodowej"}
 
 _cache = None
 _last_call = {}
+_street_register = None
 
 
 # --- HTTP with cache --------------------------------------------------------
@@ -88,13 +100,15 @@ def fetch_uncached(service, url, params):
 
 # --- Services ---------------------------------------------------------------
 
+def fold(text):
+    """Lower case without accents: the register writes "Bolívara", notices "Bolivara"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower())
+                   if not unicodedata.combining(c))
+
+
 def name_tokens(name):
     """"ulica gen. Władysława Andersa" -> {"władysława", "andersa"}."""
-    name = re.sub(r"[„”\"]", "", name.lower())
-    # compare without accents: the register writes "Bolívara", notices "Bolivara"
-    name = "".join(c for c in unicodedata.normalize("NFKD", name)
-                   if not unicodedata.combining(c))
-    words = re.findall(r"[\wąćęłńóśźż]+\.?", name)
+    words = re.findall(r"[\wąćęłńóśźż]+\.?", fold(re.sub(r"[„”\"]", "", name)))
     # drop street types, initials and titles ("I.", "gen.", "ks.")
     return {w for w in words if not w.endswith(".") and w not in STREET_TYPES}
 
@@ -131,6 +145,45 @@ def uug(city, street, number):
 
 def official_streets(street):
     """Names from the Warsaw street register that contain every word of street."""
+    return [name for name in street_names() if name_tokens(street) <= name_tokens(name)]
+
+
+def register_streets(street):
+    """Official names of a street written in any case form, e.g.
+    "Jagiellońskiej" -> ["ulica Jagiellońska"]. Every word must be a word of
+    the official name as written or in one of its base forms (inflection.py).
+    Names with as many words as street win over longer ones, so "Wilcza" is
+    "ulica Wilcza", not "ulica Wilcza Łapa". More than one result means the
+    name is ambiguous; none means it is not a Warsaw street.
+    Without a street type in street, a "ulica" wins over a square or a
+    roundabout of the same name ("Starzyńskiego")."""
+    for short, full in STREET_ABBREVIATIONS.items():
+        street = re.sub(rf"\b{short}\b", full, street)
+    options, written_type = [], None
+    for word in re.findall(r"[^\W\d_]+\.?|\d+", re.sub(r"[„”\"]", "", street)):
+        forms = {fold(f) for f in base_forms(word.rstrip("."))}
+        if forms & STREET_TYPES:       # "ul.", "Placu", "Alei"
+            written_type = sorted(forms & STREET_TYPES)[0][:2]
+            continue
+        if word.endswith("."):         # initials and titles: "A.", "gen."
+            continue
+        options.append(forms)
+    if not options:
+        return []
+    matches = []
+    for name in street_names():
+        tokens = name_tokens(name)
+        if all(forms & tokens for forms in options):
+            matches.append((len(tokens) != len(options), name))
+    exact = [name for longer, name in matches if not longer]
+    names = sorted(set(exact or [name for _, name in matches]))
+    # "ul" -> "ulica", "pl" -> "plac", "al" -> "aleja": the first two letters name the type
+    same_type = [n for n in names if fold(n)[:2] == (written_type or "ul")]
+    return same_type or names
+
+
+def street_names():
+    """Official Warsaw street names, from the register."""
     if not os.path.exists(STREETS_FILE):
         # the full response is 3 MB with geometries, so keep only the names
         text = fetch_uncached("uug", "https://services.gugik.gov.pl/uug/", {
@@ -140,8 +193,7 @@ def official_streets(street):
         with open(STREETS_FILE, "w", encoding="utf-8") as f:
             f.write("\n".join(names) + "\n")
     with open(STREETS_FILE, encoding="utf-8") as f:
-        names = f.read().splitlines()
-    return [name for name in names if name_tokens(street) <= name_tokens(name)]
+        return f.read().splitlines()
 
 
 def uldk_parcel(precinct, parcel):
@@ -195,6 +247,55 @@ def overpass_junction(street_a, street_b):
     return lat, lon, f"{street_a} / {street_b}", f"mean of {len(nodes)} shared OSM nodes"
 
 
+def parse_wkt(wkt):
+    """"LINESTRING(20.89 52.23,20.90 52.24)" -> GeoJSON geometry, coordinates
+    rounded to 5 decimals (about 1 m). Handles (MULTI)LINESTRING and (MULTI)POLYGON."""
+    kind, body = re.match(r"(\w+)\s*(\(.*\))$", wkt.strip()).groups()
+    body = re.sub(r"(-?[\d.]+) (-?[\d.]+)",
+                  lambda m: f"[{float(m[1]):.5f},{float(m[2]):.5f}]", body)
+    types = {"LINESTRING": "LineString", "MULTILINESTRING": "MultiLineString",
+             "POLYGON": "Polygon", "MULTIPOLYGON": "MultiPolygon"}
+    return {"type": types[kind], "coordinates": json.loads(body.replace("(", "[").replace(")", "]"))}
+
+
+def street_line(street):
+    """Returns a list of (geometry, matched name) from the Warsaw street
+    register. More than one match means the city has the street twice."""
+    global _street_register
+    if _street_register is None:
+        text = fetch_uncached("uug", "https://services.gugik.gov.pl/uug/", {
+            "request": "GetStreet", "simc": WARSAW_SIMC, "srid": 4326,
+        })
+        _street_register = list(json.loads(text)["results"].values())
+    tokens = name_tokens(street)
+    matches = [r for r in _street_register if tokens <= name_tokens(r["street"])]
+    # "Górczewska" should not pick a longer name when the exact one exists
+    exact = [r for r in matches if tokens == name_tokens(r["street"])]
+    return [(parse_wkt(r["geometry_wkt"]), r["street"]) for r in exact or matches]
+
+
+def district_area(district):
+    """Returns a list with (geometry, matched name) for a Warsaw district from
+    OpenStreetMap, simplified to about 20 m, or an empty list."""
+    text = fetch("nominatim", "https://nominatim.openstreetmap.org/search", {
+        "q": f"{district}, Warszawa",
+        "format": "jsonv2",
+        "countrycodes": "pl",
+        "polygon_geojson": 1,
+        "polygon_threshold": 0.0002,
+        "limit": 5,
+    })
+    for r in json.loads(text):
+        if (r["category"], r["type"]) == ("boundary", "administrative") \
+                and "Warszawa" in r["display_name"] \
+                and name_tokens(district) == name_tokens(r["name"]) \
+                and r["geojson"]["type"] in ("Polygon", "MultiPolygon"):
+            geometry = json.loads(re.sub(r"-?\d+\.\d+", lambda m: f"{float(m[0]):.5f}",
+                                         json.dumps(r["geojson"])))
+            return [(geometry, r["display_name"])]
+    return []
+
+
 def commune_at(lat, lon):
     """Returns the commune name at a point, e.g. "Warszawa (miasto)"."""
     text = fetch("uldk", "https://uldk.gugik.gov.pl/", {
@@ -235,8 +336,9 @@ def parse_point(text, precision, city, note):
     elif precision == "site":
         # "Wojskowa Akademia Techniczna, building 69" -> search for the institution
         point.update(kind="site", name=re.sub(r", building \w+$", "", text))
-    elif m := re.match(r"(.+) (\d\S*)$", text):
-        point.update(kind="address", street=m[1], number=m[2])
+    # "Starzyńskiego 12 m. 9": the flat tells apart two parts in one building
+    elif m := re.match(r"(.+?) (\d\S*)(?: m\. (.+))?$", text):
+        point.update(kind="address", street=m[1], number=m[2], flat=m[3] or "")
     else:
         point.update(kind="unparsed")
     return point
@@ -305,8 +407,8 @@ def choose_nearest(candidates, anchors):
 
 def main():
     with open(sys.argv[1], encoding="utf-8-sig") as f:
-        notices = [r for r in csv.DictReader(f, delimiter=";")
-                   if r["precision"] in ("address", "site")]
+        all_notices = list(csv.DictReader(f, delimiter=";"))
+    notices = [r for r in all_notices if r["precision"] in ("address", "site")]
     site_addresses = load_site_addresses()
 
     rows = []
@@ -371,6 +473,50 @@ def main():
         for r in rows:
             if r["status"] == status:
                 print(f"{status.upper()}  {r['notice_number']} [{r['kind']}] {r['location']}")
+
+    geocode_shapes(all_notices)
+
+
+def parse_shapes(location):
+    """"Górczewska; Sokołowska" -> ["Górczewska", "Sokołowska"],
+    "Wola (TZOM Ogrodowa)" -> ["Wola"], "Praga-Północ, many buildings" -> ["Praga-Północ"]."""
+    return [re.split(r",| \(", text)[0].strip() for text in location.split("; ")]
+
+
+def geocode_shapes(notices):
+    """Writes the line of each street and the area of each district to SHAPES_FILE."""
+    shapes = []
+    for notice in notices:
+        kind = notice["precision"]
+        if kind not in ("street", "district"):
+            continue
+        for i, name in enumerate(parse_shapes(notice["works_location"]), 1):
+            try:
+                matches = street_line(name) if kind == "street" else district_area(name)
+                status = {0: "not_found", 1: "found"}.get(len(matches), "ambiguous")
+            except (urllib.error.URLError, TimeoutError) as e:
+                print(f"ERROR {name}: {e}")
+                matches, status = [], "error"
+            shapes.append({
+                "notice_number": notice["notice_number"],
+                "shape": i,
+                "location": name,
+                "kind": kind,
+                "service": "uug" if kind == "street" else "nominatim",
+                "status": status,
+                "matched": " | ".join(m[1] for m in matches),
+                "geometry": matches[0][0] if status == "found" else None,
+            })
+            print(f"{status:<13} {notice['notice_number']} {name}")
+
+    # one shape per line, so changes show up clearly in git
+    with open(SHAPES_FILE, "w", encoding="utf-8") as f:
+        f.write("[\n" + ",\n".join(json.dumps(s, ensure_ascii=False) for s in shapes) + "\n]\n")
+    found = sum(s["status"] == "found" for s in shapes)
+    print(f"\n{found} of {len(shapes)} streets and districts found, saved to {SHAPES_FILE}")
+    for s in shapes:
+        if s["status"] != "found":
+            print(f"{s['status'].upper()}  {s['notice_number']} [{s['kind']}] {s['location']}  {s['matched']}")
 
 
 if __name__ == "__main__":

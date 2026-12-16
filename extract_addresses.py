@@ -4,6 +4,8 @@ and measures how well it does.
 Usage:  python extract_addresses.py data/warsaw_notices_labelled.csv
 
 The reference is the hand-labelled `works_location` and `precision` columns.
+Street names are compared as official names from the Warsaw street register
+(geocode.register_streets, which undoes inflection with inflection.py).
 The rules were written against these same 100 notices, so the score is inflated.
 Requires only Python 3.9+.
 
@@ -15,18 +17,24 @@ import csv
 import re
 import sys
 
+from geocode import register_streets
+
 WORD = r"[A-ZĄĆĘŁŃÓŚŹŻ][\wąćęłńóśźż]+"
+# Streets named after a date keep the day: "11 Listopada", "3 Maja"
+MONTHS = ("Stycznia|Lutego|Marca|Kwietnia|Maja|Czerwca|Lipca|Sierpnia|Września|"
+          "Października|Listopada|Grudnia")
+DATE = r"(?:\d{1,2} (?=(?:" + MONTHS + r")\b))?"
 NUMBER = r"(\d+[A-Za-z]?(?:/\d+[A-Za-z]?)?)"
 
 # "ul. Hożej 74", "Placu Trzech Krzyży 3/5", "ul. gen. W. Andersa 5"
 WITH_PREFIX = re.compile(
     r"(?i:\b(?:ul\.?|ulicy|al\.|pl\.|placu|rynek))\s*"
-    r"((?:(?:[A-Z]|gen)\.\s*)*[„”\"A-ZĄĆĘŁŃÓŚŹŻ][^,;:()\d]{2,40}?)\s+"
+    r"(" + DATE + r"(?:(?:[A-Z]|gen)\.\s*)*[„”\"A-ZĄĆĘŁŃÓŚŹŻ][^,;:()\d]{2,40}?)\s+"
     + NUMBER + r"(?![\w.]*\d)"
 )
 # "Mokotowska 65 m. 4" (no "ul.", but followed by a flat number)
 WITH_FLAT = re.compile(
-    r"\b((?:[A-Z]\. )?" + WORD + r"(?: " + WORD + r"){0,2}) "
+    r"(?<!\d )\b(" + DATE + r"(?:[A-Z]\. )?" + WORD + r"(?: " + WORD + r"){0,2}) "
     + NUMBER + r" (?:lok\.|lokal|m\.?) ?\d"
 )
 
@@ -43,14 +51,17 @@ def extract(text):
 
 
 def match_key(street, number):
-    """Comparison key that survives inflection: "Hoża"/"Hożej" -> ("hoż", "74")."""
-    return street.split()[-1].strip("„”\"")[:3].lower(), number.lower()
+    """Comparison key that survives inflection: the official street name, e.g.
+    "Hożej", "74" -> ("ulica Hoża", "74"). A name that matches no street or
+    several streets keeps its written form, marked "?", so it never matches."""
+    names = register_streets(street)
+    return (names[0] if len(names) == 1 else "?" + street), number.lower()
 
 
 def reference_keys(location):
     keys = set()
     for point in re.sub(r" \(.*?\)", "", location).split("; "):
-        m = re.match(r"(.+) (\d\S*)$", point)
+        m = re.match(r"(.+?) (\d\S*)(?: m\. .+)?$", point)   # "Starzyńskiego 12 m. 9"
         if point.startswith("parcel") or not m:
             keys.add((point, "?"))          # land parcel / junction
         else:

@@ -16,7 +16,7 @@ The user wants this first as a **portfolio** project and may later submit it as 
 
 ## Status (December 16, 2026)
 
-The local prototype is done: all four steps below are complete and the user checked 10 random pins. Data was refreshed on December 16 (152 notices published November 2 – December 15), and the map shows 45 open notices with pins plus 6 open notices without a precise location. The next task has not been chosen yet.
+The local prototype is done: all four steps below are complete and the user checked 10 random pins. Data was refreshed on December 16 (152 notices published November 2 – December 15). After the user's label review (see below), streets are drawn as lines and districts as areas, and a tender published more than once is shown once. The map now has 118 notices (3 older versions merged): 90 with pins, 20 with a street or district, 8 without a location; 50 of the 118 are open. The next task has not been chosen yet.
 
 Workflow for new data:
 
@@ -36,7 +36,7 @@ Build a local prototype of the map:
 
 1. Geocode the 57 notices with precision `address` or `site` in `data/warsaw_notices_labelled.csv`. Save the results to a file so the service is not queried twice.
 2. Build a page with a map - leverage OpenStreetMap, more on that below. Each pin shows the title, contracting authority, bid deadline and a link to the notice.
-3. Show notices with precision `street`, `district` and `unknown` in a list next to the map, with their precision stated. Do not give them pins.
+3. Show notices with precision `street`, `district` and `unknown` in a list next to the map, with their precision stated. Do not give them pins. *Changed on December 16 at the user's request: streets are now drawn as lines and districts as areas; only `unknown` stays in the list.*
 4. Mark or filter out notices whose deadline has passed. As of December 15, only 13 of the 57 were still open, so newer data had to be fetched. Done on December 16.
 
 Done when:
@@ -52,15 +52,19 @@ One notice can have many addresses: the 45 `address` notices contain 89 points, 
 |---|---|---|
 | `fetch_bzp.py` | Fetches notices from the API into `data/warsaw_notices.csv` | Run live on December 16: 152 notices |
 | `merge_notices.py` | Merges a fetch into the labelled file: keeps labels, updates API fields, adds new notices unlabelled, prints changes | |
-| `extract_addresses.py` | Extracts addresses from text and compares them with the manual labels | Works: finds every address in 40 of 45 notices |
+| `extract_addresses.py` | Extracts addresses from text and compares them with the manual labels, by official street name | Finds every address in 64 of 73 `address` notices |
+| `inflection.py` | Suffix rules that turn inflected Polish words into candidate base forms; used by `geocode.register_streets()` | Rules from `inflections/inflections` |
+| `inflections/inflections` | Summary of Polish endings (in Polish, no named author), the source of the rules | Local only, gitignored |
 | `data/warsaw_notices_labelled.csv` | 100 notices from November 2–30, 2026, with locations labelled | Separator `;`, UTF-8 with BOM. Not in git: descriptions can contain officials' contact details |
-| `geocode.py` | Geocodes the `address` and `site` notices into `data/geocoded_points.csv` | Done December 16: 102 of 102 points found (57 notices), all inside the expected city |
+| `geocode.py` | Geocodes the `address` and `site` notices into `data/geocoded_points.csv`, and the `street` and `district` notices into `data/geocoded_shapes.json` | December 16: 163 of 163 points and 23 of 23 streets and districts found |
+| `data/geocoded_shapes.json` | One street line (UUG street register axis) or district area (OpenStreetMap boundary via Nominatim, simplified to about 20 m) per row, as GeoJSON | One row per line, for readable git diffs |
 | `data/geocode_cache.json` | Raw responses of every geocoding request, keyed by URL | A rerun sends no repeated queries |
 | `data/site_addresses.csv` | Manual address or search name for sites the geocoder cannot find, with the source | 4 sites |
 | `data/warsaw_streets.txt` | Official Warsaw street names from UUG, used when UUG cannot match a spelling | |
-| `build_map.py` | Writes `site/data.js` (no descriptions) from the notices and geocoded points | Set `DATA_FETCHED` after each fetch |
+| `build_map.py` | Writes `site/data.js` (no descriptions) from the notices, points and shapes. Merges republished tenders (see User decisions) | Set `DATA_FETCHED` after each fetch |
 | `data/notices.jsonl` | Full archive written by `fetch_bzp.py`: every API field, every field of the notice text parsed into `{no, label, value}`, the full plain text and the original HTML | Not in git (contact details). About 80 KB per notice. Input for future AI labelling |
 | `review_list.py` | Writes `review/missing_location.csv`: notices with precision `unknown`, with a `user_note` column that survives rewrites | |
+| `review/label_review.csv` | One-off label check sheet (87 rows, December 16): borderline cases, 15 random addresses, all 31 `outside_warsaw` | Results under "Label review" below |
 | `review/missing_location.csv` | The user's list of notices without a usable location, to check against the attachments by hand | 8 notices, all from the first batch. Their full text was searched: no location outside the attachments |
 | `site/` | The map page: Leaflet 1.9.4 from unpkg (with SRI), OpenStreetMap tiles | Serve it, e.g. `python -m http.server 8765 -d site`; OSM tiles may be refused for `file://` pages |
 
@@ -80,7 +84,7 @@ Parsed from the notice text (since December 16): `notice_version`, `original_dea
 
 Labelled afterwards:
 
-- `works_location`: address or place name, without flat numbers. Street and institution names stay in Polish because geocoders need them.
+- `works_location`: address or place name. Street and institution names stay in Polish because geocoders need them. Flats are written as `Starzyńskiego 12 m. 9`, one entry per flat, so two parts in one building stay apart and the number of places matches the notice; `geocode.py` drops the flat for the lookup, and the map shows "Starzyńskiego 12, flat 9". A flat with two numbers in the notice stays one entry: `Grójecka 56/58 m. 64 i 64A`.
 - `precision`:
   - `address`: address, also a land parcel or a junction
   - `site`: named site or building
@@ -88,7 +92,7 @@ Labelled afterwards:
   - `district`: district or part of one
   - `unknown`: no usable location
   - `outside_warsaw`: works outside Warsaw
-- `place_type`: `institutional`, `residential` or `public_space`. Empty for notices outside Warsaw.
+- `place_type`: `institutional`, `residential` or `public_space`, or two of them separated by `; ` (student dorms are `residential; institutional`). The map colours by the first and shows the notice while either is ticked in the filter. Empty for notices outside Warsaw.
 
 Claude assigned these values from the titles and descriptions, but need checking and borderline cases are a judgement call.
 
@@ -148,10 +152,10 @@ Findings from the geocoding run (December 16, 2026):
 
 ## Rules
 
-- Do not show flat numbers. Some notices concern vacant flats, and this would make break-ins easier. **Note: the `title` and `description` columns still contain them** ("Mokotowska 65 m. 4") - User note: this is already public information and was for some time, I'd say disregard because if someone would use it, **they would have for a long time already.**
+- ~~Do not show flat numbers.~~ Reversed by the user on December 16: flat numbers are public in the notices anyway, and without them two parts in one building look like a missing part. The map shows them.
 - Do not publish officials' names, phone numbers or email addresses. The `description` column sometimes contains them - keep it there.
 - State the source (BZP) and the date the data was fetched. Make clear that the site is **not an official government or city website.**
-- Make the pin as precise as datapoints allow.
+- Make the pin as precise as datapoints allow. An approximate pin is better than none: the map is informational, it does not have to point at the building's entrance (user, December 16).
 
 ## User decisions
 
@@ -163,14 +167,38 @@ Settled:
 - Hosting - Wants to use AWS. Nothing has been set up yet. Do not yet create paid resources without the user's consent, keep the prototype local. Once viability is proven, AWS deployments are in order. 
 - Notice language - Once prototype viability is proven, add an option to create an English translation via DeepL api, only on end-user's request, saved and cached once done.
 - Repository and licence - A public GitHub repo with MIT.
+- **Determinism (user, December 16): the whole workflow should be as deterministic as possible.** Prefer rules, official registers and lookup tables over judgement; every external response stays cached, so a rerun gives the same result; an LLM, if used at all, only for what the rules cannot resolve, and its output must pass the same checks.
+- Approximate pins (a campus for one of its buildings, the centre of a park or parcel) are fine, and better than no pin. They are marked "Approximate" in the popup.
+- Streets get a line and districts an area instead of no place on the map. A district takes clicks only on its outline, so the map inside it stays usable; notices sharing a street or district are listed in its popup.
+- Republished tenders (a re-tender, or the same notice published twice) are shown once, as the newest notice; the older notice numbers are listed in its popup and links to them lead to it. `build_map.py` treats notices as one tender when the authority and works location are the same, the titles are at least 90% similar, and either the case reference is the same or they were published on different days. On December 16 this merged 3 pairs: SMB Jary 00570220 → 00584522, PWPW 00549889 → 00581361, ZGN Wola 00522909 → 00578971. It correctly keeps apart Ochota 00533294 / 00533668 (same title and day, different flats) and Praga-Północ 00517404 / 00517408 (parts I and II).
+
+## Label review (December 16)
+
+The user went through `review/label_review.csv` from the bottom up:
+- `outside_warsaw`: all 31 confirmed.
+- Random sample of addresses: the pins checked were correct. 8 closed notices did not appear, because the page ignored a "Show closed notices" box that the browser had restored as ticked after a reload (fixed in `map.js`).
+- Duplicates, streets and districts, approximate pins: decided as above.
+- Modelling: road sections as their end junctions (Białołęka) are fine; the playground at Dunikowskiego 3 is fine; the Orangery pinned at the building is "spot on".
+- Joint projects with another town (Szachowa 1 + Gdańsk, 00554969): keep both pins. The Warsaw place is the main one: it comes first, and the map opens on it. The other town's pin is reachable with the place arrows and is tagged "Outside Warsaw".
+- Address lists: almost complete. The fix was to add flat numbers (see `works_location`): Praga-Północ 00584151 has 10 parts but only 9 addresses, because parts VI and VII are flats 9 and 17 at Starzyńskiego 12. 16 notices now list their flats (172 places in all).
+- ZGN Targówek 00544307 itself is incomplete: its 15 parts list flats 1–40, but the text for part XIII repeats part XII, so flats 33–35 appear nowhere in the notice. The map shows the 37 that do. They may be in the attachments.
+- Bambusowa 5 / Kąkolowa 52 (00525089) is left without flats: its "pustostany nr 2, 3 i 4" run on across two buildings, so they look like item numbers, not flat numbers.
+- `place_type`: student dorms are both residential and institutional (now `residential; institutional`). The sports fields depend on context; both labels stand. Bazar Różyckiego is public space. The cooperative's commercial pavilion (Surowieckiego 12, `residential`) is ambiguous: open question, possibly a sign that a commercial type is needed.
+- Design-only notices (traffic organisation project, facade design) and the hospital LAN stay: the page is meant to aggregate all tenders later on.
 
 ## Later
 
 - Automatic fetching of new notices and tender results.
+- **All tenders, not only construction works** (user, December 16: the page is meant to aggregate all tenders later on). `fetch_bzp.py` now asks only for `OrderType=Works`.
+- **Towns next to Warsaw** (the user's idea, prompted by a notice in Otwock): Pruszków, Piaseczno, Otwock and other towns around the city are close, well connected and add to the number of tenders. Needs: fetching authorities from those towns too (`fetch_bzp.py` filters by the authority's city), a way to label works there instead of `outside_warsaw`, and wider map bounds. `geocode.py` already handles cities other than Warsaw for addresses.
 - Detecting the city from the notice text.
 - Submitting the app to dane.gov.pl (Poland's open data portal).
 - Talking to 10–15 subcontractors, if the project is meant to make money.
-- **AI labelling, to replace the hand labelling** (agreed direction, not started):
+- **Deterministic labelling first** (replaces the hand labelling; see Determinism under User decisions):
+  - Extract addresses, parcels and junctions from the notice fields with rules. `extract_addresses.py` finds every address in 64 of 73 `address` notices (December 16, exact official names). The 9 misses are not inflection: junctions and parcels (no pattern yet), "47 L" with a space, and addresses without "ul." or a flat number (SMB Jary, "przy budynku gen. W. Andersa 5").
+  - **Done:** inflected street names become official register names. `inflection.py` holds suffix rules taken from the user's grammar summary `inflections/inflections` (noun and adjective endings, stem changes such as ręce → ręka, mieście → miasto, stołu → stół); they propose candidate base forms. `geocode.register_streets()` keeps only candidates that are words of an official name in the Warsaw street register (5,908 names), so "przy ul. Jagiellońskiej" → "ulica Jagiellońska" and a name either matches one street or is reported as ambiguous or unknown. Names with as many words as written win ("Wilcza" is not "Wilcza Łapa"); without a written type, "ulica" wins over a roundabout ("Starzyńskiego"); `STREET_ABBREVIATIONS` expands "KEN". Of the 102 street forms in the Warsaw notices, 100 resolve to one street; the other 2 are not Warsaw streets (Gdańsk's "Jaśkowa Dolina", a false match "Zgodnie z art.").
+  - The SJP.PL dictionary was tried and dropped: too large to use, and its word-games list has no base forms. The user deleted it.
+- **AI labelling, only as a fallback** for what the rules leave unresolved (agreed direction, not started):
   - An LLM reads the notice from `data/notices.jsonl` and returns JSON: city, places (address, parcel, junction, site, street, district, with street names in base form), precision, place type.
   - Deterministic checks verify it: every returned street or site must occur in the notice text, and geocoding must pass the existing street name, city and duplicate street checks.
   - Notices that pass go on the map; the rest go to a review queue.
